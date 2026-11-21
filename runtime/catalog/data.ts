@@ -455,7 +455,8 @@ export const PLAN_CATALOG: PlanFamily[] = [
     when: '只有真 UI 上下文才能做的事：框选对象/全场景、切视口着色、打开 .blend；以及**模拟鼠标键盘**去点界面（gui_click/gui_key/gui_drag/gui_type）',
     not: '无头 -b 进程里做不了（会明确报"没有 VIEW_3D 区域"）；模拟输入还要求 Blender 以 --enable-event-simulate 启动，没开会把修法写进错误里',
     sk: 'blender_rt_plan(op="gui_frame", args={object:"P01"}) → gui_click(args={x:1200,y:700}) → gui_key(args={key:"F3"})',
-    ops: ['frame', 'shading', 'open', 'sim_info', 'click', 'key', 'drag', 'type', 'help'],
+    ops: ['frame', 'shading', 'open', 'sim_info', 'click', 'key', 'drag', 'type',
+          'workspace', 'editor', 'panel', 'help'],
     key: 'gui_frame/gui_shading/gui_sim_info 只读；gui_open 会换文件；模拟输入走 Blender 自己的事件队列，不经过系统 → 窗口不会被抢到前台',
   },
   {

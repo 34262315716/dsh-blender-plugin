@@ -512,13 +512,17 @@ def gui_open(path):
 _GUI_BUTTONS = {"LEFT": "LEFTMOUSE", "RIGHT": "RIGHTMOUSE", "MIDDLE": "MIDDLEMOUSE"}
 
 
-def _sim_window():
-    """取主窗口；顺便检查事件模拟是否被 --enable-event-simulate 放行。"""
-    wm = bpy.context.window_manager
-    wins = list(wm.windows)
+def _ui_window():
+    """取主窗口。界面类操作（切工作区/换编辑器/开关面板）只需要它，不需要事件模拟。"""
+    wins = list(bpy.context.window_manager.windows)
     if not wins:
-        raise RuntimeError("没有窗口：无头 -b 模式没有 UI，无法模拟界面输入")
-    win = wins[0]
+        raise RuntimeError("没有窗口：无头 -b 模式没有 UI")
+    return wins[0]
+
+
+def _sim_window():
+    """取主窗口；并检查事件模拟是否被 --enable-event-simulate 放行。"""
+    win = _ui_window()
     try:
         win.event_simulate("ESC", "RELEASE")
     except RuntimeError as exc:
@@ -612,6 +616,96 @@ def gui_type(text=""):
         return _j({"ok": False, "error": "%s: %s" % (type(exc).__name__, str(exc)[:200]),
                    "sent": "".join(sent)})
     return _j({"ok": True, "chars": len(sent), "text": "".join(sent)})
+
+
+# ── 界面导航（2026-11-21 本地扩展）：不点鼠标也能把界面摆成想要的样子 ──
+_GUI_EDITOR_ALIAS = {
+    "view3d": "VIEW_3D", "3d": "VIEW_3D", "viewport": "VIEW_3D",
+    "node": "NODE_EDITOR", "nodes": "NODE_EDITOR", "shader": "NODE_EDITOR",
+    "uv": "IMAGE_EDITOR", "image": "IMAGE_EDITOR",
+    "text": "TEXT_EDITOR", "console": "CONSOLE", "python": "CONSOLE",
+    "outliner": "OUTLINER", "properties": "PROPERTIES",
+    "graph": "GRAPH_EDITOR", "dope": "DOPESHEET_EDITOR",
+    "sequencer": "SEQUENCE_EDITOR", "files": "FILE_BROWSER",
+}
+
+
+def gui_workspace(name="布局"):
+    """切工作区（布局/建模/雕刻/UV编辑/…）。不需要鼠标，也不需要 --enable-event-simulate。"""
+    try:
+        win = _ui_window()
+    except Exception as exc:
+        return _j({"ok": False, "error": str(exc)[:200]})
+    ws = bpy.data.workspaces.get(str(name))
+    if ws is None:
+        return _j({"ok": False, "error": "没有这个工作区：%s" % name,
+                   "workspaces": [w.name for w in bpy.data.workspaces]})
+    before = win.workspace.name
+    win.workspace = ws
+    return _j({"ok": True, "workspace": ws.name, "before": before,
+               "note": "切工作区只改界面，不动场景数据；用 blender_rt_see(full=true) 看结果"})
+
+
+def gui_editor(kind="VIEW_3D", area=None):
+    """把某个区域换成另一种编辑器（VIEW_3D / NODE_EDITOR / IMAGE_EDITOR / CONSOLE …）。
+
+    area 省略时用第一个 VIEW_3D 区域。可用别名：view3d / node / uv / image / text / console …
+    """
+    try:
+        win = _ui_window()
+    except Exception as exc:
+        return _j({"ok": False, "error": str(exc)[:200]})
+    want = _GUI_EDITOR_ALIAS.get(str(kind).strip().lower(), str(kind).strip().upper())
+    areas = list(win.screen.areas)
+    if not areas:
+        return _j({"ok": False, "error": "当前屏幕没有区域"})
+    if area is None:
+        target = next((a for a in areas if a.type == "VIEW_3D"), areas[0])
+    else:
+        i = int(area)
+        if i < 0 or i >= len(areas):
+            return _j({"ok": False, "error": "area 越界（共 %d 个区域）" % len(areas)})
+        target = areas[i]
+    before = target.type
+    try:
+        target.type = want
+    except Exception as exc:
+        return _j({"ok": False, "error": "%s: 不能切成 %s（%s）" % (before, want, str(exc)[:120]),
+                   "hint": "可用类型见 Blender area.type 枚举，如 VIEW_3D/NODE_EDITOR/IMAGE_EDITOR/CONSOLE"})
+    return _j({"ok": True, "area_type": want, "before": before,
+               "areas": [a.type for a in win.screen.areas]})
+
+
+def gui_panel(show_ui=None, show_toolbar=None, show_header=None, area=None):
+    """开关区域里的面板：N 面板（show_ui）/ 左侧工具栏（show_toolbar）/ 顶部标题栏（show_header）。"""
+    try:
+        win = _ui_window()
+    except Exception as exc:
+        return _j({"ok": False, "error": str(exc)[:200]})
+    areas = list(win.screen.areas)
+    if area is not None:
+        i = int(area)
+        if i < 0 or i >= len(areas):
+            return _j({"ok": False, "error": "area 越界（共 %d 个区域）" % len(areas)})
+        targets = [areas[i]]
+    else:
+        targets = [a for a in areas if a.type in ("VIEW_3D", "NODE_EDITOR", "IMAGE_EDITOR")]
+    if not targets:
+        return _j({"ok": False, "error": "没有可操作的区域（先切到一个视口/节点/图像编辑器）"})
+    touched = []
+    for a in targets:
+        sp = a.spaces.active
+        rec = {"area": a.type}
+        for attr, val in (("show_region_ui", show_ui),
+                          ("show_region_toolbar", show_toolbar),
+                          ("show_region_header", show_header)):
+            if val is None:
+                continue
+            if hasattr(sp, attr):
+                setattr(sp, attr, bool(val))
+                rec[attr] = bool(val)
+        touched.append(rec)
+    return _j({"ok": True, "areas": touched})
 
 
 def gui_help():
@@ -994,6 +1088,8 @@ if _K is not None:
                        # 2026-11-21 本地扩展：界面输入注入（需 Blender 以 --enable-event-simulate 启动）
                        "gui_click": gui_click, "gui_key": gui_key, "gui_drag": gui_drag,
                        "gui_type": gui_type, "gui_sim_info": gui_sim_info,
+                       "gui_workspace": gui_workspace, "gui_editor": gui_editor,
+                       "gui_panel": gui_panel,
                        "gui_help": gui_help,
                        # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
                        "host_capture": host_capture, "host_pick": host_pick,

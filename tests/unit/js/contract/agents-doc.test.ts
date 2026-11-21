@@ -153,7 +153,7 @@ describe('architecture guide', () => {
     for (const fact of [
       '15 tools',
       '35 planning families',
-      '246 operations',
+      '249 operations',
       '38 addon commands',
       '29 HTTP routes',
       'protocol 11',
