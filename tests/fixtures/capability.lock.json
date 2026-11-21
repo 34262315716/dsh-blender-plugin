@@ -1,6 +1,6 @@
 {
   "families_count": 35,
-  "ops_count": 241,
+  "ops_count": 246,
   "tools_count": 15,
   "tools": [
     "blender_rt_cmd",
@@ -78,7 +78,7 @@
     },
     {
       "f": "gui",
-      "ops": 4
+      "ops": 9
     },
     {
       "f": "human",

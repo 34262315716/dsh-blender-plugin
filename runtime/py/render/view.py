@@ -504,6 +504,116 @@ def gui_open(path):
                "note": "这是本会话当前文件；要写盘请显式 bpy.ops.wm.save_as_mainfile(filepath=...)"})
 
 
+# ══════════════════════════════════════════════════════════════════════
+# GUI 输入注入（2026-11-21 本地扩展）：真的"按"界面，不是改数据。
+# 依赖 Blender 以 --enable-event-simulate 启动；没开就返回明错，不静默失败。
+# 事件走 Blender 自己的事件队列，不经过操作系统 → 窗口不会被抢到前台。
+# ══════════════════════════════════════════════════════════════════════
+_GUI_BUTTONS = {"LEFT": "LEFTMOUSE", "RIGHT": "RIGHTMOUSE", "MIDDLE": "MIDDLEMOUSE"}
+
+
+def _sim_window():
+    """取主窗口；顺便检查事件模拟是否被 --enable-event-simulate 放行。"""
+    wm = bpy.context.window_manager
+    wins = list(wm.windows)
+    if not wins:
+        raise RuntimeError("没有窗口：无头 -b 模式没有 UI，无法模拟界面输入")
+    win = wins[0]
+    try:
+        win.event_simulate("ESC", "RELEASE")
+    except RuntimeError as exc:
+        msg = str(exc)
+        if "enable-event-simulate" in msg:
+            raise RuntimeError(
+                "事件模拟未启用：Blender 必须以 --enable-event-simulate 启动。"
+                "GUI 路线可用 blender_viewport op=launch 并在命令里加该参数，"
+                "或手工启动：blender.exe --enable-event-simulate --python <boot.py> <file.blend>")
+        raise
+    return win
+
+
+def gui_sim_info():
+    """探测模拟输入是否可用，以及窗口/区域坐标。只读。"""
+    try:
+        win = _sim_window()
+    except Exception as exc:
+        return _j({"ok": False, "enabled": False, "error": str(exc)[:300],
+                   "hint": "启动加 --enable-event-simulate"})
+    areas = [{"index": i, "type": a.type, "x": a.x, "y": a.y,
+              "w": a.width, "h": a.height} for i, a in enumerate(win.screen.areas)]
+    return _j({"ok": True, "enabled": True, "window": [win.width, win.height], "areas": areas,
+               "note": "event_simulate 在进程内投递事件，不经过系统输入，窗口不会被激活"})
+
+
+def gui_click(x=0, y=0, button="LEFT", double=False):
+    """在窗口坐标 (x, y) 点一下（坐标原点在窗口左上角）。"""
+    win = _sim_window()
+    name = _GUI_BUTTONS.get(str(button).upper())
+    if name is None:
+        return _j({"ok": False, "error": "button 只能是 LEFT / RIGHT / MIDDLE"})
+    px, py = int(x), int(y)
+    try:
+        win.event_simulate("MOUSEMOVE", "NOTHING", x=px, y=py)
+        for _ in range(2 if double else 1):
+            win.event_simulate(name, "PRESS", x=px, y=py)
+            win.event_simulate(name, "RELEASE", x=px, y=py)
+    except Exception as exc:
+        return _j({"ok": False, "error": "%s: %s" % (type(exc).__name__, str(exc)[:200])})
+    return _j({"ok": True, "x": px, "y": py, "button": name.upper(),
+               "double": bool(double), "note": "事件已投递；用 blender_rt_see(full=true) 看结果"})
+
+
+def gui_key(key="ESC", shift=False, ctrl=False, alt=False):
+    """按一个键（键名同 Blender 事件名：A / F3 / ESC / TAB / ENTER / DELETE …）。"""
+    win = _sim_window()
+    kw = {"shift": bool(shift), "ctrl": bool(ctrl), "alt": bool(alt)}
+    try:
+        win.event_simulate(str(key).upper(), "PRESS", **kw)
+        win.event_simulate(str(key).upper(), "RELEASE", **kw)
+    except Exception as exc:
+        return _j({"ok": False, "error": "%s: %s" % (type(exc).__name__, str(exc)[:200]),
+                   "hint": "键名要写 Blender 事件名，如 A / F3 / ESC / TAB / ENTER"})
+    return _j({"ok": True, "key": str(key).upper(), "shift": bool(shift),
+               "ctrl": bool(ctrl), "alt": bool(alt)})
+
+
+def gui_drag(from_xy=None, to_xy=None, steps=8, button="LEFT"):
+    """从一点拖到另一点（from_xy / to_xy 都是 [x, y] 窗口坐标）。"""
+    if not from_xy or not to_xy or len(from_xy) != 2 or len(to_xy) != 2:
+        return _j({"ok": False, "error": "from_xy / to_xy 必须是 [x, y]"})
+    win = _sim_window()
+    name = _GUI_BUTTONS.get(str(button).upper())
+    if name is None:
+        return _j({"ok": False, "error": "button 只能是 LEFT / RIGHT / MIDDLE"})
+    x0, y0 = int(from_xy[0]), int(from_xy[1])
+    x1, y1 = int(to_xy[0]), int(to_xy[1])
+    n = max(1, int(steps))
+    try:
+        win.event_simulate("MOUSEMOVE", "NOTHING", x=x0, y=y0)
+        win.event_simulate(name, "PRESS", x=x0, y=y0)
+        for i in range(1, n + 1):
+            win.event_simulate("MOUSEMOVE", "NOTHING",
+                               x=int(x0 + (x1 - x0) * i / n), y=int(y0 + (y1 - y0) * i / n))
+        win.event_simulate(name, "RELEASE", x=x1, y=y1)
+    except Exception as exc:
+        return _j({"ok": False, "error": "%s: %s" % (type(exc).__name__, str(exc)[:200])})
+    return _j({"ok": True, "from": [x0, y0], "to": [x1, y1], "steps": n})
+
+
+def gui_type(text=""):
+    """往当前焦点输入框里打字。"""
+    win = _sim_window()
+    sent = []
+    try:
+        for ch in str(text or ""):
+            win.event_simulate("TEXTINPUT", "NOTHING", unicode=ch)
+            sent.append(ch)
+    except Exception as exc:
+        return _j({"ok": False, "error": "%s: %s" % (type(exc).__name__, str(exc)[:200]),
+                   "sent": "".join(sent)})
+    return _j({"ok": True, "chars": len(sent), "text": "".join(sent)})
+
+
 def gui_help():
     return _j({"version": VIEW_VERSION,
                "ops": {"gui_frame": "object=<名>|省略=全场景（真 UI 上下文 view_selected / view_all）",
@@ -881,6 +991,9 @@ if _K is not None:
     _K.dsh_view_api = _KIT.Api({"version": VIEW_VERSION, "capture": capture, "matrices": matrices_json,
                        "targets": targets, "selftest": selftest, "help": help,
                        "gui_frame": gui_frame, "gui_shading": gui_shading, "gui_open": gui_open,
+                       # 2026-11-21 本地扩展：界面输入注入（需 Blender 以 --enable-event-simulate 启动）
+                       "gui_click": gui_click, "gui_key": gui_key, "gui_drag": gui_drag,
+                       "gui_type": gui_type, "gui_sim_info": gui_sim_info,
                        "gui_help": gui_help,
                        # 宿主集成（/host/*，用户侧能力；契约 §1）：抓当前 GUI 视口帧 / 点击反投影 / @ 提及数据源
                        "host_capture": host_capture, "host_pick": host_pick,

@@ -209,8 +209,8 @@ def _pick_faces(bm, faces=None, normal=None, box=None):
             raise ValueError("geo_edit: 没有法线朝 %s 的面" % key)
         return hit
     if box:
-        lo = Vector([float(v) for v in box[0]])
-        hi = Vector([float(v) for v in box[1]])
+        lo = Vector([_mm(v) for v in box[0]])
+        hi = Vector([_mm(v) for v in box[1]])
         hit = [f for f in allf if all(lo[i] <= f.calc_center_median()[i] <= hi[i] for i in range(3))]
         if not hit:
             raise ValueError("geo_edit: box 范围内没有面")
