@@ -48,11 +48,11 @@ function opsLine(family: string): string[] {
 }
 
 describe('plan op catalog contract', () => {
-  it('keeps 35 families and 236 op entries with one documented duplicate', () => {
+  it('keeps 35 families and 241 op entries with one documented duplicate', () => {
     expect(PLAN_CATALOG).toHaveLength(35)
     const names = planOpNames()
-    expect(names).toHaveLength(236)
-    expect(new Set(names).size).toBe(235)
+    expect(names).toHaveLength(241)
+    expect(new Set(names).size).toBe(240)
     const dup = names.filter((n: any) => n === 'help')
     expect(dup).toHaveLength(2)
     expect(
@@ -91,13 +91,13 @@ describe('plan op catalog contract', () => {
     }
   })
 
-  it('freezes the 99-name read-only whitelist and gates 137 write entries', () => {
+  it('freezes the 99-name read-only whitelist and gates 149 write entries', () => {
     expect([...PLAN_READ_ONLY_OPS].sort()).toEqual([...baseline].sort())
     expect(PLAN_READ_ONLY_OPS).toHaveLength(99)
     const names = planOpNames()
     expect(names.filter((name: any) => PLAN_READ_ONLY.has(name))).toHaveLength(92)
     const writes = names.filter((name: any) => !PLAN_READ_ONLY.has(name))
-    expect(writes).toHaveLength(144)
+    expect(writes).toHaveLength(149)
     expect(PLAN_READ_ONLY.has('catalog')).toBe(true)
     expect(PLAN_READ_ONLY.has('execute_code')).toBe(false)
   })
@@ -119,7 +119,7 @@ describe('plan op catalog contract', () => {
   it('reports one coherent fingerprint for the same catalog', () => {
     const fp = catalogFingerprint()
     expect(fp.families).toBe(35)
-    expect(fp.opsCount).toBe(236)
+    expect(fp.opsCount).toBe(241)
     expect(fp.commandCatalogKeys).toBe(38)
     expect(fp.catalogHash).toMatch(/^[0-9a-f]{12}$/)
   })

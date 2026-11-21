@@ -154,12 +154,215 @@ def join(objects, name=None):
                "tri_before": before, "tri_after": _tris([out])})
 
 
+# ══════════════════════════════════════════════════════════════════════
+# 编辑模式那几把刀：挤出 / 内插 / 环切 / 切刀 / 桥接
+# 全部走 bmesh，不碰 bpy.ops 的交互上下文（无头也能跑）。
+# 选区一律用**可序列化的口径**表达，不让调用方给 Blender 内部指针：
+#   faces="all" | [索引…] | normal="+Z"（按法线筛）| box=[[min],[max]]（按面心筛）
+# ══════════════════════════════════════════════════════════════════════
+_AXIS = {"+X": (1.0, 0.0, 0.0), "-X": (-1.0, 0.0, 0.0),
+         "+Y": (0.0, 1.0, 0.0), "-Y": (0.0, -1.0, 0.0),
+         "+Z": (0.0, 0.0, 1.0), "-Z": (0.0, 0.0, -1.0)}
+
+
+def _bm(ob):
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.verts.ensure_lookup_table()
+    bm.edges.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    return bm
+
+
+def _flush(ob, bm):
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.update()
+
+
+def _pick_faces(bm, faces=None, normal=None, box=None):
+    """按"全选 / 索引 / 法线 / 包围盒"挑面；挑不到直接报错（不静默全选）。"""
+    allf = list(bm.faces)
+    if not allf:
+        raise ValueError("geo_edit: 对象没有面，无法做面级编辑")
+    # 口径优先级：normal / box 先于 faces —— 传了 normal 就该按法线筛，别被 faces="all" 盖掉
+    if normal or box:
+        faces = None
+    if isinstance(faces, str) and faces.strip().lower() == "all":
+        return allf
+    if isinstance(faces, (list, tuple)) and len(faces):
+        out = []
+        for i in faces:
+            k = int(i)
+            if k < 0 or k >= len(allf):
+                raise ValueError("geo_edit: 面索引 %d 越界（共 %d 面）" % (k, len(allf)))
+            out.append(allf[k])
+        return out
+    if normal:
+        key = str(normal).upper().strip()
+        if key not in _AXIS:
+            raise ValueError("geo_edit: normal 只能是 +X/-X/+Y/-Y/+Z/-Z")
+        nv = Vector(_AXIS[key])
+        hit = [f for f in allf if f.normal.dot(nv) > 0.99]
+        if not hit:
+            raise ValueError("geo_edit: 没有法线朝 %s 的面" % key)
+        return hit
+    if box:
+        lo = Vector([float(v) for v in box[0]])
+        hi = Vector([float(v) for v in box[1]])
+        hit = [f for f in allf if all(lo[i] <= f.calc_center_median()[i] <= hi[i] for i in range(3))]
+        if not hit:
+            raise ValueError("geo_edit: box 范围内没有面")
+        return hit
+    return allf
+
+
+def _avg_normal(faces):
+    v = Vector((0.0, 0.0, 0.0))
+    for f in faces:
+        v += f.normal
+    return v.normalized() if v.length > 1e-9 else Vector((0.0, 0.0, 1.0))
+
+
+def extrude(object, faces="all", amount_mm=10.0, direction=None, normal=None, box=None):
+    """挤出：把选中的面拉出来 amount_mm（默认沿这些面的平均法线，可显式给方向）。"""
+    ob = _one(object)
+    before = _tris([ob])
+    bm = _bm(ob)
+    sel = _pick_faces(bm, faces=faces, normal=normal, box=box)
+    vec = Vector([_mm(v) for v in direction]) if direction else _avg_normal(sel) * _mm(amount_mm)
+    ret = bmesh_extrude(bm, sel, vec)
+    _flush(ob, bm)
+    return _j({"ok": True, "op": "extrude", "target": ob.name, "faces": len(sel),
+               "amount_mm": float(amount_mm), "moved": ret,
+               "tri_before": before, "tri_after": _tris([ob])})
+
+
+def bmesh_extrude(bm, sel, vec):
+    import bmesh
+    ret = bmesh.ops.extrude_face_region(bm, geom=sel)
+    verts = [e for e in ret["geom"] if isinstance(e, bmesh.types.BMVert)]
+    bmesh.ops.translate(bm, verts=verts, vec=vec)
+    bmesh.ops.delete(bm, geom=sel, context="FACES")
+    return len(verts)
+
+
+def inset(object, faces="all", thickness_mm=2.0, depth_mm=0.0, normal=None, box=None):
+    """内插面：在选中面里再套一圈（厚度往里收 thickness_mm，深度上下沉 depth_mm）。"""
+    ob = _one(object)
+    before = _tris([ob])
+    bm = _bm(ob)
+    sel = _pick_faces(bm, faces=faces, normal=normal, box=box)
+    import bmesh
+    ret = bmesh.ops.inset_region(bm, faces=sel, thickness=_mm(thickness_mm),
+                                 depth=_mm(depth_mm), use_even_offset=True)
+    _flush(ob, bm)
+    return _j({"ok": True, "op": "inset", "target": ob.name, "faces": len(sel),
+               "thickness_mm": float(thickness_mm), "depth_mm": float(depth_mm),
+               "new_faces": len(ret.get("faces", [])),
+               "tri_before": before, "tri_after": _tris([ob])})
+
+
+def loop_cut(object, axis="Z", positions_mm=None, at_mm=0.0):
+    """环切：沿某轴在若干位置切一整圈（bisect 实现，不看鼠标位置，无头可用）。"""
+    ob = _one(object)
+    before = _tris([ob])
+    positions = positions_mm if isinstance(positions_mm, (list, tuple)) and len(positions_mm) else [at_mm]
+    key = str(axis).upper().strip()
+    if key not in ("X", "Y", "Z"):
+        raise ValueError("geo_edit: axis 只能是 X/Y/Z")
+    nv = Vector(_AXIS["+" + key])
+    bm = _bm(ob)
+    import bmesh
+    cuts = 0
+    for p in positions:
+        co = nv * _mm(p)
+        res = bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+                                     plane_co=co, plane_no=nv, clear_inner=False, clear_outer=False)
+        cuts += len(res.get("geom_cut", []))
+    _flush(ob, bm)
+    return _j({"ok": True, "op": "loop_cut", "target": ob.name, "axis": key,
+               "positions_mm": [float(p) for p in positions], "cut_edges": cuts,
+               "tri_before": before, "tri_after": _tris([ob])})
+
+
+def knife(object, point_mm=None, normal="+Z", offset_mm=0.0, clear="none"):
+    """切刀：用一个平面把件切开（clear=none/outer/inner 决定切完留哪一半）。"""
+    ob = _one(object)
+    before = _tris([ob])
+    key = str(normal).upper().strip()
+    if key not in _AXIS:
+        raise ValueError("geo_edit: normal 只能是 +X/-X/+Y/-Y/+Z/-Z")
+    nv = Vector(_AXIS[key])
+    co = Vector([_mm(v) for v in point_mm]) if point_mm else nv * _mm(offset_mm)
+    mode = str(clear).lower()
+    if mode not in ("none", "inner", "outer"):
+        raise ValueError("geo_edit: clear 只能是 none/inner/outer")
+    bm = _bm(ob)
+    import bmesh
+    res = bmesh.ops.bisect_plane(
+        bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+        plane_co=co, plane_no=nv,
+        clear_inner=(mode == "inner"), clear_outer=(mode == "outer"))
+    _flush(ob, bm)
+    return _j({"ok": True, "op": "knife", "target": ob.name, "normal": key,
+               "cut_edges": len(res.get("geom_cut", [])), "clear": mode,
+               "tri_before": before, "tri_after": _tris([ob])})
+
+
+def _ring_edges(bm, ring, edges=None):
+    """取一圈边：给索引就用索引；给包围盒就取盒内的**边界边**（开口边缘）。"""
+    bm.edges.ensure_lookup_table()
+    if isinstance(edges, (list, tuple)) and len(edges):
+        out = []
+        for i in edges:
+            k = int(i)
+            if k < 0 or k >= len(bm.edges):
+                raise ValueError("geo_edit: 边索引 %d 越界（共 %d 边）" % (k, len(bm.edges)))
+            out.append(bm.edges[k])
+        return out
+    if not ring:
+        raise ValueError("geo_edit: 桥接每一侧要么给 edges 索引，要么给 ring 包围盒")
+    lo = Vector([_mm(v) for v in ring[0]])
+    hi = Vector([_mm(v) for v in ring[1]])
+    hit = []
+    for e in bm.edges:
+        if len(e.link_faces) != 1:
+            continue
+        c = (e.verts[0].co + e.verts[1].co) * 0.5
+        if all(lo[i] <= c[i] <= hi[i] for i in range(3)):
+            hit.append(e)
+    if not hit:
+        raise ValueError("geo_edit: ring 范围内没有边界边（要先让件开口）")
+    return hit
+
+
+def bridge(object, ring_a=None, ring_b=None, edges_a=None, edges_b=None):
+    """桥接：把两圈边连起来（各侧给 edges 索引，或给 ring 包围盒取该处的开口边界边）。"""
+    ob = _one(object)
+    before = _tris([ob])
+    bm = _bm(ob)
+    ea = _ring_edges(bm, ring_a, edges_a)
+    eb = _ring_edges(bm, ring_b, edges_b)
+    if len(ea) != len(eb):
+        raise ValueError("geo_edit: 桥接要求两边边数相同（A=%d, B=%d）" % (len(ea), len(eb)))
+    import bmesh
+    ret = bmesh.ops.bridge_loops(bm, edges=ea + eb, use_pairs=True, use_cyclic=True)
+    _flush(ob, bm)
+    return _j({"ok": True, "op": "bridge", "target": ob.name,
+               "edges_a": len(ea), "edges_b": len(eb), "new_faces": len(ret.get("faces", [])),
+               "tri_before": before, "tri_after": _tris([ob])})
+
+
 def geo_edit_help():
     """速查：本层只做局部编辑，几何实现在 geo.py。"""
     return _j({
         "api": "dsh_geo_edit_api",
         "version": GEO_EDIT_VERSION,
-        "ops": ["bevel", "boolean", "hole_cut", "slots_cut", "mirror", "linear_array", "join"],
+        "ops": ["bevel", "boolean", "hole_cut", "slots_cut", "mirror", "linear_array", "join",
+                "extrude", "inset", "loop_cut", "knife", "bridge"],
+        "faces": "选区一律可序列化：\"all\" | [面索引…] | normal=\"+Z\" | box=[[min],[max]]",
         "unit": "所有 *_mm 参数按毫米解释，内部按场景单位换算（B 默认 1 unit = 1 m）",
         "receipt": "每个 op 回 tri_before / tri_after，改完面数必变才算改到了东西",
         "not_here": ["形体还原 → shape_*/vehicle_*", "网格治疗 → fix_*", "雕刻 → sculpt_*",
@@ -171,5 +374,7 @@ def geo_edit_help():
 # 指向变量的间接写法会在契约放行测试里报 "literal ops dict not found"。
 _KIT.register("geo_edit", GEO_EDIT_VERSION, {
     "bevel": bevel, "boolean": boolean, "hole_cut": hole_cut, "slots_cut": slots_cut,
-    "mirror": mirror, "linear_array": linear_array, "join": join, "help": geo_edit_help,
+    "mirror": mirror, "linear_array": linear_array, "join": join,
+    "extrude": extrude, "inset": inset, "loop_cut": loop_cut, "knife": knife, "bridge": bridge,
+    "help": geo_edit_help,
 }, extra={"help_text": geo_edit_help})

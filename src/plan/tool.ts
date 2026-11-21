@@ -18,7 +18,7 @@ export function registerPlan(ctx: HostContext, port: number): void {
           description:
             '[v' +
             PLUGIN_VERSION +
-            '] 【判定 / 验收 / 导出 / 造型】35 个 family · 236 个 op；有 op 不许自写等价几何/验收。' +
+            '] 【判定 / 验收 / 导出 / 造型】35 个 family · 241 个 op；有 op 不许自写等价几何/验收。' +
             '**不确定用哪个就先问目录：op="catalog"**（本地直出，不占 Blender 往返；含"什么时候用 / 别用 / 最小骨架"）；' +
             '单族展开 op="catalog", args={family:"audit"}；算子细节用各 family 自己的 <family>_help。' +
             '常用：audit_* · qc_render_views|qc_compare · sculpt_* · fix_* · uv_* · print_report · sweep_* · ' +

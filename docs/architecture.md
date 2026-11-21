@@ -23,7 +23,7 @@ There are two processes and one TCP bridge:
 - the backend owns jobs, leases, sessions, receipts, and routing;
 - the host owns the model-facing tools and the headless/fallback policy.
 
-The public model surface is 15 tools, 35 planning families, 236 operations, 38 addon commands
+The public model surface is 15 tools, 35 planning families, 241 operations, 38 addon commands
 (38 registered commands; the transport-only ping makes 39 wire commands), 29 HTTP routes, and
 protocol 11. These counts are facts, not goals; changing one requires updating the catalog, lock,
 tests, and migration notes in the same change.
@@ -168,7 +168,7 @@ gate.
 
 These are the rules that protect the architecture:
 
-- 15 tools / 35 families / 236 ops / 38 addon commands / 29 routes / protocol 11 stay stable unless a
+- 15 tools / 35 families / 241 ops / 38 addon commands / 29 routes / protocol 11 stay stable unless a
   declared migration changes them. The 38 addon commands are the registered dispatch surface; the
   transport-only ping is the 39th wire command.
 - src/index.ts stays entry-only; production files stay under the line budgets enforced by
