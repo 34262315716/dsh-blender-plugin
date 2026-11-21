@@ -18,6 +18,7 @@
     "audit": "core",
     "offline_bootstrap": "core",
     "geo": "geometry",
+    "geo_edit": "geometry",
     "mesh_fix": "geometry",
     "sculpt": "geometry",
     "shapegen": "geometry",

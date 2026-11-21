@@ -1,6 +1,6 @@
 {
   "name": "dsh-blender-plugin",
-  "version": "3.0.6",
+  "version": "3.0.6-geo.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/sixtysevenlf/dsh-blender-plugin.git"

@@ -6,7 +6,7 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 
 # Blender 建模流程
 
-> **v3.0.6 · 2026-11-05**：配套插件 dsh-blender-plugin v3.0.6，15 个模型工具，plan 通道 34 个 family / 228 个 op，addon v1.11 / protocol 11。**默认 GUI 优先**：先开 GUI Blender + Connect；无头是备用路径（GUI 不可用/批处理/长活），但无头也能 rt_see，同样能“改一步、同步看一步”。
+> **v3.0.6 · 2026-11-05**：配套插件 dsh-blender-plugin v3.0.6，15 个模型工具，plan 通道 35 个 family / 236 个 op，addon v1.11 / protocol 11。**默认 GUI 优先**：先开 GUI Blender + Connect；无头是备用路径（GUI 不可用/批处理/长活），但无头也能 rt_see，同样能“改一步、同步看一步”。
 > 旧版按 v2/v3/v7 记录的“哪段是哪次实测加的”不再写在正文；需要追溯看 CHANGELOG。下面只写**当前有效口径**。
 
 先定形状，再走流程，改一步看一眼。**不要一口气写完整个模型再回来看**——每一步都要有画面或数字证据。
@@ -25,7 +25,7 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 | blender_rt_headless | 批处理/重活 | 独立 blender -b；preload/outdir/args/attach_images/shots；长活走 as_job；不占 GUI |
 | blender_rt_job | 超长作业 | start/status/wait/collect/kill；超时不等于失败，按 id 回收 |
 | blender_rt_txn | 回滚 | 对象级 mark/revert 不含拓扑；拓扑改动前用文件级 snapshot |
-| blender_rt_plan | 契约层 + 判定/验收/导出/造型 | op=catalog 先查 34 个 family / 228 个 op；传 session="auto" 时按 family 自动起无头 worker 同步执行，不依赖 GUI |
+| blender_rt_plan | 契约层 + 判定/验收/导出/造型 | op=catalog 先查 35 个 family / 236 个 op；传 session="auto" 时按 family 自动起无头 worker 同步执行，不依赖 GUI |
 | blender_rt_perf | 渲染性能 | analyze/apply/revert；persistent_data 等 |
 | blender_rt_opt | 对象精简 | analyze/join 安全合并；几何零损失 |
 | blender_rt_preset | 配方库 | save/list/get/apply/delete/export/import |
@@ -140,11 +140,12 @@ license: MIT（融合自 RobLe3/cc-blender-skill 与 arjun988/blender-skills，�
 
 | 我要做什么 | 首选 | 备注 |
 |---|---|---|
-| 不知道该用什么 | blender_rt_plan(op="catalog") | 34 个 family / 228 个 op；单族 family=... |
+| 不知道该用什么 | blender_rt_plan(op="catalog") | 35 个 family / 236 个 op；单族 family=... |
 | 基本体/分面硬表面 | bmesh / geo primitives + bevel | 分面件不要 SubSurf |
 | 光滑硬表面 | Bevel + Subdivision + shade smooth | Bevel 必须在 SubSurf 前 |
-| 布尔开孔/切割 | geo.boolean / K.dsh_geo_api | 先判连接/闭合；保留 cutter 副本 |
-| 重复阵列 | Array / 参数化 generator_* | 节距/弦长写进 spec |
+| 已建好的件要局部改（开孔/开槽/倒角/镜像/阵列/合并） | **geo_\***（geo_boolean / geo_hole_cut / geo_slots_cut / geo_bevel / geo_mirror / geo_linear_array / geo_join） | 传对象名；*_mm 按毫米；回执带 tri_before/tri_after，面数没变=没改到东西 |
+| 布尔开孔/切割 | geo_boolean（平面通道）或 geo.boolean（脚本层） | 先判连接/闭合；默认 keep_cutter=true 留切具副本 |
+| 重复阵列 | geo_linear_array（直线）/ generator_*（参数化配方） | 节距写进 spec；直线阵列 offset_mm 是相邻件位移 |
 | 曲线/管路/线缆 | sweep_build / shape_* | 先算弯折半径 |
 | 有机/雕刻 | sculpt_*（numpy 位移笔刷） | 不用 bpy.ops.sculpt.brush_stroke |
 | 人形/头型/车壳 | human_* / vehicle_* / shape_* | 有参考图先 shape_plan 拿截面 |
@@ -338,7 +339,7 @@ plan 通道返回 receipt.v2 信封（contract/op/verdict/summary/top_defects/ne
 
 **判据**：能用第一选择就不用第二选择；第二选择必须在回执里写明“为什么不用插件 op”。
 
-## 4. 当前 plan 通道速查（v3.0.6 · 34 个 family / 228 个 op）
+## 4. 当前 plan 通道速查（v3.0.6 · 35 个 family / 236 个 op）
 
 先 blender_rt_plan(op="catalog") 看“什么时候用 / 别用 / 最小骨架”，再单族展开。常用家族：
 

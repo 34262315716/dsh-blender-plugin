@@ -39,6 +39,15 @@ export const PLAN_CATALOG: PlanFamily[] = [
     key: '回执带 before/after 缺陷计数；没修动就 ok=false（不许把"跑过"当"修好"）',
   },
   {
+    f: 'geo',
+    prefix: 'geo_',
+    when: '对已存在的件做局部几何修改：倒角收边、布尔开孔/切割、批量开孔开槽、镜像、直线阵列、合并（编辑模式那几把刀的契约层入口）',
+    not: '从参考图还原形体（shape_*/vehicle_*）；网格本身有缺陷先治（fix_*）；雕刻起伏（sculpt_*）；别为了改一个形状去自写 bpy 脚本',
+    sk: 'blender_rt_plan(op="geo_boolean", args={target:"P01", cutter:"GEO_cut", op:"DIFFERENCE", keep_cutter:true}) → "geo_bevel"(args={objects:["P01"], width_mm:0.5}) → "geo_hole_cut"(args={target:"P01", holes:[{center:[0,0,0],axis:"X",r:5,length:20}]})',
+    ops: ['bevel', 'boolean', 'hole_cut', 'slots_cut', 'mirror', 'linear_array', 'join', 'help'],
+    key: '传对象名（本层负责名字→对象）；*_mm 一律按毫米；回执带 tri_before/tri_after——面数没变等于没改到东西；布尔默认保留 cutter 副本',
+  },
+  {
     f: 'uv',
     prefix: 'uv_',
     when: '要贴图、要交付带 UV 的 OBJ/MTL，或减面之后 UV 乱了',
@@ -523,6 +532,7 @@ export const PLAN_READ_ONLY_OPS: string[] = [
   'generator_get',
   'generator_diff',
   'generator_help',
+  'geo_help',
   'catalog',
   'catalog_help',
   'help_all',

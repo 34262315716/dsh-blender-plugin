@@ -14,6 +14,7 @@ import {
   FIX_PATH,
   GATE_PATH,
   GENERATOR_PATH,
+  GEO_EDIT_PATH,
   HUMAN_PATH,
   IMG_PATH,
   MATERIAL_PATH,
@@ -65,6 +66,7 @@ const MODULE_ATTR: Record<string, string> = {
   TXN_READY: 'dsh_txn_api',
   QC_READY: 'dsh_qc_api',
   GEO_READY: 'dsh_geo_api',
+  GEO_EDIT_READY: 'dsh_geo_edit_api',
   QC_RENDER_READY: 'dsh_qc_render_api',
   PRESET_READY: 'dsh_preset_api',
   AUDIT_READY: 'dsh_audit_api',
@@ -250,6 +252,9 @@ const ensureFix = (d: KernelIoDeps) =>
   injectModule(d, needFile(FIX_PATH, 'mesh_fix'), 'FIX_READY', 'FIX_VERSION')
 const ensureUv = (d: KernelIoDeps) =>
   injectModule(d, needFile(UV_PATH, 'uv_tools'), 'UV_READY', 'UV_VERSION')
+// 编辑 op 层：geo.py 由 KERNEL_BOOTSTRAP 内联保证在场，这里只注入包装层（依赖 K.dsh_geo_api）。
+const ensureGeoEdit = (d: KernelIoDeps) =>
+  injectModule(d, needFile(GEO_EDIT_PATH, 'geo_edit'), 'GEO_EDIT_READY', 'GEO_EDIT_VERSION')
 const ensurePrint = (d: KernelIoDeps) =>
   injectModule(d, needFile(PRINT_PATH, 'printcheck'), 'PRINT_READY', 'PRINT_VERSION')
 const ensureSweep = (d: KernelIoDeps) =>
@@ -371,6 +376,7 @@ const createEnsures = (
   ensureSculpt: () => ensureSculpt(d),
   ensureFix: () => ensureFix(d),
   ensureUv: () => ensureUv(d),
+  ensureGeoEdit: () => ensureGeoEdit(d),
   ensurePrint: () => ensurePrint(d),
   ensureSweep: () => ensureSweep(d),
   ensureMaterial: () => ensureMaterial(d),

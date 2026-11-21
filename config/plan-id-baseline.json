@@ -1,11 +1,11 @@
 {
   "version": 1,
   "tool": "check-plan-ids",
-  "generatedAt": "2026-11-04T23:24:07.182Z",
+  "generatedAt": "2026-11-21T11:41:41.927Z",
   "mode": "warn",
   "totals": {
-    "all": 1433,
-    "exempt": 1433,
+    "all": 1441,
+    "exempt": 1441,
     "residual": 0
   },
   "byPrefix": {},
@@ -202,8 +202,8 @@
       "residual": 0
     },
     "tests/BEHAVIOR_MATRIX.md": {
-      "count": 336,
-      "exempt": 336,
+      "count": 344,
+      "exempt": 344,
       "residual": 0
     },
     "tests/MIGRATION.md": {

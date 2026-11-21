@@ -1,6 +1,6 @@
 {
-  "families_count": 34,
-  "ops_count": 228,
+  "families_count": 35,
+  "ops_count": 236,
   "tools_count": 15,
   "tools": [
     "blender_rt_cmd",
@@ -63,6 +63,10 @@
     {
       "f": "fix",
       "ops": 4
+    },
+    {
+      "f": "geo",
+      "ops": 8
     },
     {
       "f": "gate",

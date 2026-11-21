@@ -503,6 +503,21 @@
       "workerRank": 28
     },
     {
+      "id": "ext-geo",
+      "side": "both",
+      "family": "geo",
+      "group": "ext",
+      "kind": "dispatch",
+      "match": "prefix",
+      "prefix": "geo_",
+      "strip": 4,
+      "api": "dsh_geo_edit_api",
+      "ensure": "ensureGeoEdit",
+      "timeoutMs": 300000,
+      "preload": "geo,geo_edit",
+      "workerRank": 33
+    },
+    {
       "id": "ext-sculpt",
       "side": "both",
       "family": "sculpt",

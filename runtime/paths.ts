@@ -105,6 +105,8 @@ export const KIT_PATH = pyModuleFile('kit')
 /** 几何底座（geo）：**机制层** —— 布尔/开孔/开槽/镜像/阵列/拉伸/放样/倒角/自动平滑。
  *  只给动词、不给名词（不含任何形状默认值）；与 kit 同等由 KERNEL_BOOTSTRAP 保证在场。 */
 export const GEO_PATH = pyModuleFile('geo')
+/** 几何编辑 op 层（geo_*）：把 geo 的机制函数包装成可 dispatch 的编辑操作（名字→对象 + 统一回执）。 */
+export const GEO_EDIT_PATH = pyModuleFile('geo_edit')
 export const RUNNER_PATH = pyModuleFile('runner')
 export const PERF_PATH = pyModuleFile('perf')
 export const VIEW_PATH = pyModuleFile('view')

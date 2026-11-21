@@ -2,6 +2,11 @@
   "version": 1,
   "note": "link layer: catalog family -> python dispatch table. Consumed by scripts/catalog_dispatch_keys.py and tests/unit/js/contract/catalog-dispatch-parity.test.ts. Catalog ops must map to a literal python dispatch key; aliases and both-side extras are declared here, never silently skipped.",
   "pythonTables": {
+    "geo": {
+      "kind": "register-ops",
+      "file": "runtime/py/geometry/geo_edit.py",
+      "name": "geo_edit"
+    },
     "sculpt": {
       "kind": "local-dict",
       "file": "runtime/py/geometry/sculpt.py",
@@ -180,6 +185,10 @@
     }
   },
   "families": {
+    "geo": {
+      "api": "dsh_geo_edit_api",
+      "table": "geo"
+    },
     "sculpt": {
       "api": "dsh_sculpt_api",
       "table": "sculpt"
