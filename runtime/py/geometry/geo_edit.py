@@ -75,10 +75,13 @@ def boolean(target, cutter, op="DIFFERENCE", keep_cutter=True, verify=True):
     """布尔：差分/并集/交集。默认保留切具副本（keep_cutter），可复算、可回退。"""
     t = _one(target)
     c = _one(cutter)
+    # 名字先存下来：delete_cutter 会把 cutter 对象从 bpy.data 里移除，
+    # 之后访问 c.name 会抛 StructRNA of type Object has been removed
+    t_name, c_name = t.name, c.name
     before = _tris([t, c])
     _GEO["boolean"](t, c, op=str(op).upper(), delete_cutter=not bool(keep_cutter), verify=bool(verify))
-    survivors = [t.name] + ([c.name] if keep_cutter else [])
-    return _j({"ok": True, "op": "boolean", "target": t.name, "cutter": c.name,
+    survivors = [t_name] + ([c_name] if keep_cutter else [])
+    return _j({"ok": True, "op": "boolean", "target": t_name, "cutter": c_name,
                "operation": str(op).upper(), "keep_cutter": bool(keep_cutter),
                "objects": survivors, "tri_before": before, "tri_after": _tris([t])})
 
@@ -287,14 +290,71 @@ def loop_cut(object, axis="Z", positions_mm=None, at_mm=0.0):
                "tri_before": before, "tri_after": _tris([ob])})
 
 
+def _sel_verts(sel):
+    """选区面的顶点（按索引去重）。"""
+    seen = {}
+    for face in sel:
+        for v in face.verts:
+            seen[v.index] = v
+    return list(seen.values())
+
+
+def move_verts(object, offset_mm=(0, 0, 0), faces=None, normal=None, box=None):
+    """移动顶点：把选中面的顶点整体平移 offset_mm —— 用于压车顶、收窄、拉斜车厢。"""
+    ob = _one(object)
+    before = _tris([ob])
+    bm = _bm(ob)
+    sel = _pick_faces(bm, faces=faces, normal=normal, box=box)
+    verts = _sel_verts(sel)
+    delta = Vector([_mm(v) for v in offset_mm])
+    for v in verts:
+        v.co += delta
+    _flush(ob, bm)
+    return _j({"ok": True, "op": "move_verts", "target": ob.name,
+               "faces": len(sel), "verts": len(verts),
+               "offset_mm": [float(v) for v in offset_mm],
+               "tri_before": before, "tri_after": _tris([ob])})
+
+
+def scale_faces(object, factor=0.8, faces=None, normal=None, box=None, center=None):
+    """缩放选区：以选区中心（或显式 center_mm）为原点把选中面的顶点乘 factor。"""
+    ob = _one(object)
+    before = _tris([ob])
+    bm = _bm(ob)
+    sel = _pick_faces(bm, faces=faces, normal=normal, box=box)
+    verts = _sel_verts(sel)
+    if center is None:
+        c = Vector((0.0, 0.0, 0.0))
+        for v in verts:
+            c += v.co
+        c /= max(1, len(verts))
+    else:
+        c = Vector([_mm(v) for v in center])
+    k = float(factor)
+    for v in verts:
+        v.co = c + (v.co - c) * k
+    _flush(ob, bm)
+    return _j({"ok": True, "op": "scale_faces", "target": ob.name,
+               "faces": len(sel), "verts": len(verts), "factor": k,
+               "center_mm": [round(x * 1000.0, 2) for x in c],
+               "tri_before": before, "tri_after": _tris([ob])})
+
+
 def knife(object, point_mm=None, normal="+Z", offset_mm=0.0, clear="none"):
     """切刀：用一个平面把件切开（clear=none/outer/inner 决定切完留哪一半）。"""
     ob = _one(object)
     before = _tris([ob])
-    key = str(normal).upper().strip()
-    if key not in _AXIS:
-        raise ValueError("geo_edit: normal 只能是 +X/-X/+Y/-Y/+Z/-Z")
-    nv = Vector(_AXIS[key])
+    if isinstance(normal, (list, tuple)) and len(normal) == 3:
+        nv = Vector([float(x) for x in normal])
+        if nv.length < 1e-9:
+            raise ValueError("geo_edit: normal 向量不能是零向量")
+        nv = nv.normalized()
+        key = "custom"
+    else:
+        key = str(normal).upper().strip()
+        if key not in _AXIS:
+            raise ValueError("geo_edit: normal 只能是 +X/-X/+Y/-Y/+Z/-Z 或 [x,y,z] 向量")
+        nv = Vector(_AXIS[key])
     co = Vector([_mm(v) for v in point_mm]) if point_mm else nv * _mm(offset_mm)
     mode = str(clear).lower()
     if mode not in ("none", "inner", "outer"):
@@ -361,7 +421,8 @@ def geo_edit_help():
         "api": "dsh_geo_edit_api",
         "version": GEO_EDIT_VERSION,
         "ops": ["bevel", "boolean", "hole_cut", "slots_cut", "mirror", "linear_array", "join",
-                "extrude", "inset", "loop_cut", "knife", "bridge"],
+                "extrude", "inset", "loop_cut", "knife", "bridge",
+                "move_verts", "scale_faces"],
         "faces": "选区一律可序列化：\"all\" | [面索引…] | normal=\"+Z\" | box=[[min],[max]]",
         "unit": "所有 *_mm 参数按毫米解释，内部按场景单位换算（B 默认 1 unit = 1 m）",
         "receipt": "每个 op 回 tri_before / tri_after，改完面数必变才算改到了东西",
@@ -376,5 +437,6 @@ _KIT.register("geo_edit", GEO_EDIT_VERSION, {
     "bevel": bevel, "boolean": boolean, "hole_cut": hole_cut, "slots_cut": slots_cut,
     "mirror": mirror, "linear_array": linear_array, "join": join,
     "extrude": extrude, "inset": inset, "loop_cut": loop_cut, "knife": knife, "bridge": bridge,
+    "move_verts": move_verts, "scale_faces": scale_faces,
     "help": geo_edit_help,
 }, extra={"help_text": geo_edit_help})

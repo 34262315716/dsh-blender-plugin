@@ -62,11 +62,11 @@ describe('engine assembly', () => {
     ])
   })
 
-  it('serves catalog locally without an addon (35 families / 249 ops)', async () => {
+  it('serves catalog locally without an addon (35 families / 251 ops)', async () => {
     const c = await engine.plan('catalog', {})
     expect(c.ok).toBe(true)
     expect(c.families).toHaveLength(35)
-    expect(c.ops_count).toBe(249)
+    expect(c.ops_count).toBe(251)
     expect(c.provenance).toBeTruthy()
   })
 

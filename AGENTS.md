@@ -6,7 +6,7 @@
 
 This repository is the **DSH × Blender plugin** (v3.0.6): a DeepSeek Harness plugin that drives a live
 Blender session over a loopback TCP bridge. Model surface: **15 tools**; planning surface:
-**35 families / 249 ops**; Blender addon **v1.11 / protocol 11** (package + zip install); backend `127.0.0.1:9877`, addon `127.0.0.1:9876`.
+**35 families / 251 ops**; Blender addon **v1.11 / protocol 11** (package + zip install); backend `127.0.0.1:9877`, addon `127.0.0.1:9876`.
 Ports, config keys, and paths are facts of [docs/配置参考.md](docs/配置参考.md) — never invent them.
 
 ## 1. Commands (single source)
@@ -86,7 +86,7 @@ Flow: DSH host → `src/` tools → backend HTTP → engine dispatch → Blender
 ## 5. Definition of done
 
 - Typecheck and the tests for the touched layer pass; contract counts stay 15 tools / 35 families /
-  249 ops / 38 addon commands / 29 routes / protocol 11 unless the change declares a new count.
+  251 ops / 38 addon commands / 29 routes / protocol 11 unless the change declares a new count.
   The addon count is 38 **registered** commands; the transport-only `ping` makes 39 wire commands.
   The single truth is `addon/dsh_blender_bridge/command_registry.py` (see architecture §5).
 - New behavior has a failing test first. No `skip`, no retry, and no relaxed assertion to hide a failure.

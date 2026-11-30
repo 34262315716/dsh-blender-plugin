@@ -57,6 +57,8 @@ export const PLAN_CATALOG: PlanFamily[] = [
       'loop_cut',
       'knife',
       'bridge',
+      'move_verts',
+      'scale_faces',
       'help',
     ],
     key: '传对象名（本层负责名字→对象）；*_mm 一律按毫米；回执带 tri_before/tri_after——面数没变等于没改到东西；布尔默认保留 cutter 副本',
